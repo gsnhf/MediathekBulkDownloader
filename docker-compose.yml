@@ -1,0 +1,7 @@
+services:
+  mediathek-finder:
+    build: .
+    container_name: mediathek-finder
+    ports:
+      - "8080:80"
+    restart: unless-stopped

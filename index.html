@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="de" data-theme="light">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#111827">
+    <title data-i18n="appTitle">Mediathek Finder</title>
+    <link rel="stylesheet" href="styles.css">
+    <script type="module" src="app.mjs"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/" data-i18n-aria-label="brandAria" aria-label="Mediathek Finder Startseite">
+        <span class="brand-mark" aria-hidden="true">▶</span>
+        <span>Mediathek<span class="brand-light">Finder</span></span>
+      </a>
+      <div class="topbar-actions">
+        <label class="language-control">
+          <span data-i18n="languageLabel">Sprache</span>
+          <select id="language" data-i18n-aria-label="languageLabel" aria-label="Sprache">
+            <option value="de">Deutsch</option>
+            <option value="en">English</option>
+          </select>
+        </label>
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-pressed="false">Dunkles Design</button>
+        <a class="source-link" href="https://mediathekviewweb.de/" target="_blank" rel="noreferrer">
+          MediathekViewWeb <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </header>
+
+    <main>
+      <section class="intro">
+        <p class="eyebrow" data-i18n="heroEyebrow">Öffentlich-rechtliche Mediatheken</p>
+        <h1 data-i18n="heroTitle">Finden. Auswählen. Herunterladen.</h1>
+        <p class="intro-copy" data-i18n="heroCopy">Durchsuche die MediathekView-Filmliste und speichere ausgewählte Sendungen direkt auf diesem Computer.</p>
+      </section>
+
+      <section class="search-panel" data-i18n-aria-label="searchSection" aria-label="Sendungen suchen">
+        <form id="search-form">
+          <label class="sr-only" for="query" data-i18n="queryLabel">Suchbegriff oder Suchfilter</label>
+          <div class="search-row">
+            <input id="query" name="query" type="search" autocomplete="off"
+              data-i18n-placeholder="queryPlaceholder" placeholder="z. B. Weltall !ZDFinfo #Doku >30" required>
+            <button class="button button-primary" id="search-button" type="submit">
+              <span aria-hidden="true">⌕</span> <span data-i18n="search">Suchen</span>
+            </button>
+          </div>
+
+          <div class="filters-row">
+            <label class="check-control">
+              <input id="everywhere" type="checkbox">
+              <span data-i18n="everywhere">Überall suchen</span>
+            </label>
+            <label class="check-control">
+              <input id="future" type="checkbox">
+              <span data-i18n="future">Zukünftige Sendungen</span>
+            </label>
+            <label class="select-control">
+              <span data-i18n="sortLabel">Sortieren nach</span>
+              <select id="sort">
+                <option value="timestamp_desc" data-i18n="sortNewest">Neueste zuerst</option>
+                <option value="timestamp_asc" data-i18n="sortOldest">Älteste zuerst</option>
+                <option value="duration_desc" data-i18n="sortLongest">Längste zuerst</option>
+                <option value="duration_asc" data-i18n="sortShortest">Kürzeste zuerst</option>
+                <option value="channel_asc" data-i18n="sortChannel">Sender A–Z</option>
+                <option value="title_asc" data-i18n="sortTitle">Titel A–Z</option>
+              </select>
+            </label>
+            <label class="select-control">
+              <span data-i18n="pageSizeLabel">Treffer pro Seite</span>
+              <select id="page-size">
+                <option>10</option>
+                <option selected>20</option>
+                <option>50</option>
+              </select>
+            </label>
+            <button class="text-button" id="help-toggle" type="button" aria-expanded="false" aria-controls="search-help">
+              <span data-i18n="helpToggle">Suchhilfe</span> <span aria-hidden="true">⌄</span>
+            </button>
+          </div>
+        </form>
+
+        <div class="help-panel" id="search-help" hidden>
+          <h2 data-i18n="helpTitle">Suchsyntax</h2>
+          <p data-i18n="helpIntro">Ein normaler Begriff sucht in Thema und Titel. Filter lassen sich kombinieren:</p>
+          <div class="syntax-grid">
+            <code>!ARD</code><span data-i18n="fieldChannel">Sender</span>
+            <code>#Doku</code><span data-i18n="fieldTopic">Thema, zum Beispiel Dokumentation oder Film</span>
+            <code>+Schokolade</code><span data-i18n="fieldTitle">Titel</span>
+            <code>*Berlin</code><span data-i18n="fieldDescription">Beschreibung</span>
+            <code>&gt;80</code><span data-i18n="durationLonger">Länger als 80 Minuten</span>
+            <code>&lt;10</code><span data-i18n="durationShorter">Kürzer als 10 Minuten</span>
+          </div>
+          <p class="help-example"><span data-i18n="helpExample">Beispiel:</span> <code>!ZDFinfo #Weltall #Universum &gt;30</code></p>
+          <p class="help-note" data-i18n="helpNote">Mehrere Begriffe im selben Filter werden mit Komma verknüpft, z. B. #Olympia,Tokio. Mehrere Filter desselben Typs sind Alternativen, z. B. !ARD !ZDF.</p>
+        </div>
+      </section>
+
+      <section class="download-settings" data-i18n-aria-label="downloadSettings" aria-label="Download-Einstellungen">
+        <div class="setting-copy">
+          <span class="setting-icon" aria-hidden="true">↓</span>
+          <div>
+            <h2 data-i18n="downloadSettings">Download-Einstellungen</h2>
+            <p id="folder-status">Noch kein Zielordner ausgewählt. Für die Ordnerauswahl muss die Seite über HTTPS oder localhost geöffnet sein.</p>
+          </div>
+        </div>
+        <div class="setting-actions">
+          <label class="select-control quality-control">
+            <span data-i18n="qualityLabel">Qualität</span>
+            <select id="quality">
+              <option value="normal" data-i18n="qualityNormal">Standard</option>
+              <option value="hd" data-i18n="qualityHd">HD (falls verfügbar)</option>
+              <option value="low" data-i18n="qualityLow">Niedrig (kleinere Datei)</option>
+            </select>
+          </label>
+          <label class="select-control concurrency-control">
+            <span data-i18n="concurrencyLabel">Parallel (Auswahl)</span>
+            <select id="concurrency" data-i18n-aria-label="concurrencyLabel" aria-label="Gleichzeitige Downloads">
+              <option value="1" data-i18n="oneDownload">1 Download</option>
+              <option value="2" selected data-i18n="twoDownloads">2 Downloads</option>
+              <option value="3" data-i18n="threeDownloads">3 Downloads</option>
+            </select>
+          </label>
+          <button class="button button-secondary" id="choose-folder" type="button" data-i18n="chooseFolder">Zielordner wählen</button>
+        </div>
+      </section>
+
+      <section class="results-section" data-i18n-aria-label="resultsSection" aria-label="Suchergebnisse">
+        <div class="results-header">
+          <div>
+            <h2 data-i18n="resultsHeading">Suchergebnisse</h2>
+            <p id="result-summary" class="muted" data-i18n="resultInitial">Gib einen Suchbegriff ein, um die Filmliste zu durchsuchen.</p>
+          </div>
+          <div class="selection-actions">
+            <label class="check-control select-all-control">
+              <input id="select-page" type="checkbox" disabled>
+              <span data-i18n="selectPage">Seite auswählen</span>
+            </label>
+            <button class="button button-primary" id="download-selected" type="button" disabled>
+              <span id="download-selected-label" data-i18n="downloadSelected">Auswahl herunterladen</span>
+              <span id="selection-count">(0)</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="status" class="status" role="status" aria-live="polite" hidden></div>
+        <section id="download-progress" class="download-progress" aria-live="polite" hidden>
+          <div class="progress-heading progress-list-heading">
+            <strong data-i18n="downloadsHeading">Downloads</strong>
+            <button class="text-button cancel-download" id="cancel-download" type="button" hidden data-i18n="cancelAll">Alle abbrechen</button>
+          </div>
+          <div id="download-progress-list" class="download-progress-list"></div>
+        </section>
+        <div id="results" class="results-list"></div>
+        <nav class="pagination" data-i18n-aria-label="pagination" aria-label="Ergebnisseiten">
+          <button class="button button-secondary" id="previous-page" type="button" disabled><span aria-hidden="true">←</span> <span data-i18n="previousPage">Zurück</span></button>
+          <span id="page-label" class="muted"></span>
+          <button class="button button-secondary" id="next-page" type="button" disabled><span data-i18n="nextPage">Weiter</span> <span aria-hidden="true">→</span></button>
+        </nav>
+      </section>
+    </main>
+
+    <footer>
+      <p><span data-i18n="footerPrefix">Suchdaten von</span> <a href="https://mediathekviewweb.de/" target="_blank" rel="noreferrer">MediathekViewWeb</a><span data-i18n="footerSuffix">. Die Downloads werden im Browser auf deinem Gerät gestartet.</span></p>
+    </footer>
+  </body>
+</html>
