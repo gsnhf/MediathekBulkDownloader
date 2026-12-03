@@ -1,60 +1,60 @@
 # Mediathek Finder
 
-Eine kleine Weboberfläche für die Filmliste von [MediathekViewWeb](https://mediathekviewweb.de/). Die Anwendung kann auf einem Raspberry Pi in Docker laufen; die Suche wird vom Browser direkt an MediathekViewWeb gesendet. Video-Dateien werden ebenfalls vom Browser geladen und nicht auf dem Raspberry Pi zwischengespeichert.
+A lightweight web interface for the catalogue provided by [MediathekViewWeb](https://mediathekviewweb.de/). The app can run in Docker on a Raspberry Pi. Searches are sent directly from the browser to MediathekViewWeb, and video files are downloaded by the browser to the user's computer rather than being stored on the Raspberry Pi.
 
-## Start mit Docker
+## Run with Docker
 
-Im Projektverzeichnis:
+From the project directory:
 
 ```sh
 docker compose up -d --build
 ```
 
-Danach ist die Oberfläche unter `http://<raspberry-pi>:8080` erreichbar.
+The app will be available at `http://<raspberry-pi>:8080`.
 
-## Start ohne Docker
+## Run without Docker
 
-Die Anwendung ist statisch und benötigt keine Installation von Node.js oder npm. Mit Python 3 kannst du den Projektordner direkt als Webserver bereitstellen:
+The app is static and does not require Node.js or npm to run. Use Python 3 to serve the project directory:
 
 ```sh
-cd /pfad/zu/MediathekBulkDownloader
+cd /path/to/MediathekBulkDownloader
 python3 -m http.server 8080 --bind 0.0.0.0
 ```
 
-Öffne danach `http://localhost:8080` auf demselben Computer oder `http://<server-ip>:8080` von einem anderen Gerät im Heimnetz. Beende den Server mit `Ctrl+C`.
+Then open `http://localhost:8080` on the same computer, or `http://<server-ip>:8080` from another device on your local network. Stop the server with `Ctrl+C`.
 
-Der Python-Server verwendet HTTP. Bei Zugriff über die IP-Adresse eines anderen Computers blockiert der Browser deshalb die Auswahl eines lokalen Zielordners. Dafür muss die Seite über HTTPS bereitgestellt werden. Auf demselben Computer funktioniert die Ordnerauswahl über `localhost`.
+The Python server uses HTTP. When accessing it through another computer's IP address, the browser blocks choosing a local destination folder. Serve the app over HTTPS for folder selection, or open it on the same computer via `localhost`.
 
-## Suche
+## Search
 
-Ein normaler Begriff sucht standardmäßig in Thema und Titel. Die Suchsyntax von MediathekViewWeb wird unterstützt:
+By default, an unprefixed term searches topics and titles. The MediathekViewWeb search syntax is supported:
 
-| Filter | Bedeutung | Beispiel |
+| Filter | Meaning | Example |
 | --- | --- | --- |
-| `!` | Sender | `!ARD` |
-| `#` | Thema | `#Doku` |
-| `+` | Titel | `+Schokolade` |
-| `*` | Beschreibung | `*Berlin` |
-| `>` | länger als (Minuten) | `>80` |
-| `<` | kürzer als (Minuten) | `<10` |
+| `!` | Channel | `!ARD` |
+| `#` | Topic | `#Doku` |
+| `+` | Title | `+Chocolate` |
+| `*` | Description | `*Berlin` |
+| `>` | Longer than (minutes) | `>80` |
+| `<` | Shorter than (minutes) | `<10` |
 
-Beispiel: `!ZDFinfo #Weltall #Universum >30`. Die Option „Überall suchen“ bezieht unselektierte Begriffe zusätzlich auf Sender und Beschreibung. „Zukünftige Sendungen“ schließt angekündigte Inhalte ein.
+Example: `!ZDFinfo #space #universe >30`. The **Search everywhere** option also searches unprefixed terms in channels and descriptions. **Include upcoming programmes** adds scheduled content to the results.
 
-## Download und Speicherort
+## Downloads and destination
 
-Qualität, Zielordner und Parallelität der ausgewählten Download-Liste lassen sich in der Oberfläche auswählen. Es können 1, 2 oder maximal 3 Dateien gleichzeitig geladen werden (Standard: 2). Nach der Ordnerauswahl zeigt die Oberfläche den Ordnernamen an. Der Browser gibt einer Webseite aus Datenschutzgründen keinen vollständigen lokalen Pfad frei. Jeder laufende Download hat eine eigene Fortschrittsanzeige und kann einzeln abgebrochen werden; „Alle abbrechen“ stoppt zusätzlich die Warteschlange.
+Choose the download quality, destination folder, and concurrency for the selected downloads. You can run 1, 2, or up to 3 downloads at a time (default: 2). After selecting a folder, the app displays its name. For privacy reasons, browsers do not reveal the full local path to websites. Each managed download has its own progress indicator and can be cancelled individually; **Cancel all** also stops the queue.
 
-Die Sprache kann zwischen Deutsch und Englisch umgeschaltet werden; das helle oder dunkle Design lässt sich über die Schaltfläche in der Kopfzeile wechseln.
+The interface can be switched between German and English, and between light and dark themes using the controls in the header.
 
-Beim Abbruch wird der Schreibstream der Datei abgebrochen. Der Browser verwirft dabei die noch nicht bestätigte temporäre Datei, sodass keine unvollständige Videodatei im Zielordner verbleibt.
+When a download is cancelled, the app aborts the writable stream and removes the incomplete file entry from the selected destination folder.
 
-Die Ordnerauswahl benötigt einen aktuellen Chromium-basierten Browser und einen sicheren Ursprung (HTTPS oder `localhost`). Wenn du die Anwendung unter `http://<raspberry-pi>:8080` aufrufst, blockiert der Browser die Ordnerauswahl aus Sicherheitsgründen. Öffne sie dafür über einen HTTPS-Reverse-Proxy oder direkt auf demselben Computer über `localhost`. Die Anwendung zeigt den Grund an, falls die Browserfunktion nicht verfügbar ist. Die Ordnerauswahl bleibt im Arbeitsspeicher des Browser-Tabs und wird nicht auf dem Server gespeichert.
+Folder selection requires a current Chromium-based browser and a secure context (HTTPS or `localhost`). If you open the app at `http://<raspberry-pi>:8080`, the browser blocks folder selection for security reasons. Use an HTTPS reverse proxy or open the app on the same computer via `localhost`. The app explains when the browser feature is unavailable. The folder selection is kept in the browser tab's memory and is not stored on the server.
 
-Falls die Ordnerauswahl nicht verfügbar ist, startet die Anwendung den Download über den Browser. In diesem Fall gilt der in den Browser-Einstellungen festgelegte Download-Ordner; aktiviere dort bei Bedarf „Vor dem Download nach dem Speicherort fragen“. Fortschritt und Abbrechen übernimmt dann die Download-Übersicht des Browsers. Manche Sender stellen nur Streams oder eingeschränkte Download-URLs bereit.
+If no destination folder is selected, individual-download buttons hand the download off to the browser. The browser's configured download folder is used; enable **Ask where to save each file before downloading** in the browser settings if needed. The browser's downloads view manages progress and cancellation in this mode. The selected-download queue requires choosing a folder so the app can manage its progress and cancellation. Some broadcasters only provide streams or restricted download URLs.
 
-## Betrieb
+## Operation
 
-Die Weboberfläche enthält keine Serverkomponente und speichert keine Suchverläufe oder Videos. Zum Aktualisieren nach Änderungen:
+The web interface has no server-side application component and does not store search history or videos. To rebuild after making changes:
 
 ```sh
 docker compose up -d --build
@@ -62,14 +62,14 @@ docker compose up -d --build
 
 ## Tests
 
-Die Tests benötigen Node.js; zusätzliche Pakete müssen nicht installiert werden:
+Tests require Node.js; no additional packages need to be installed:
 
 ```sh
 node --test
 ```
 
-GitHub Actions führt diesen Testlauf bei Pushes und Pull Requests automatisch aus.
+GitHub Actions runs this test command automatically on pushes and pull requests.
 
-## Lizenz
+## License
 
-Für dieses Projekt wurde noch keine Open-Source-Lizenz festgelegt. Eine Veröffentlichung auf GitHub erteilt ohne Lizenz keine Erlaubnis zur Weiterverwendung; vor einer Veröffentlichung mit beabsichtigter Weiterverwendung ist eine passende Lizenz auszuwählen.
+No open-source license has been selected for this project yet. Publishing it on GitHub without a license does not grant permission to reuse it. Choose an appropriate license before publishing if reuse is intended.
