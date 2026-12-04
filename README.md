@@ -46,6 +46,8 @@ Choose the download quality, destination folder, and concurrency for the selecte
 
 The interface can be switched between German and English, and between light and dark themes using the controls in the header.
 
+Search results are paginated. Choose 10, 20, or 50 results per page in the search controls. The download progress panel can be collapsed while downloads continue in the background. After consent in the cookie notice, interface and search preferences (language, theme, sorting, page size, quality, concurrency, and search filters) are stored in the browser's local storage; no tracking cookies are used. You can change or withdraw this choice using **Cookie settings** in the footer.
+
 When a download is cancelled, the app aborts the writable stream and removes the incomplete file entry from the selected destination folder.
 
 Folder selection requires a current Chromium-based browser and a secure context (HTTPS or `localhost`). If you open the app at `http://<raspberry-pi>:8080`, the browser blocks folder selection for security reasons. Use an HTTPS reverse proxy or open the app on the same computer via `localhost`. The app explains when the browser feature is unavailable. The folder selection is kept in the browser tab's memory and is not stored on the server.

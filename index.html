@@ -148,6 +148,7 @@
         <section id="download-progress" class="download-progress" aria-live="polite" hidden>
           <div class="progress-heading progress-list-heading">
             <strong data-i18n="downloadsHeading">Downloads</strong>
+            <button class="text-button progress-toggle" id="progress-toggle" type="button" aria-expanded="true" aria-controls="download-progress-list" data-i18n="collapseDownloads">Einklappen</button>
             <button class="text-button cancel-download" id="cancel-download" type="button" hidden data-i18n="cancelAll">Alle abbrechen</button>
           </div>
           <div id="download-progress-list" class="download-progress-list"></div>
@@ -163,6 +164,18 @@
 
     <footer>
       <p><span data-i18n="footerPrefix">Suchdaten von</span> <a href="https://mediathekviewweb.de/" target="_blank" rel="noreferrer">MediathekViewWeb</a><span data-i18n="footerSuffix">. Die Downloads werden im Browser auf deinem Gerät gestartet.</span></p>
+      <button class="footer-cookie-settings" id="cookie-settings" type="button" data-i18n="cookieSettings">Cookie-Einstellungen</button>
     </footer>
+
+    <aside class="cookie-banner" id="cookie-banner" aria-labelledby="cookie-banner-title" aria-describedby="cookie-banner-copy" hidden>
+      <div class="cookie-banner-copy">
+        <h2 id="cookie-banner-title" data-i18n="cookieBannerTitle">Cookie-Hinweis</h2>
+        <p id="cookie-banner-copy" data-i18n="cookieBannerCopy">Diese Anwendung verwendet keine Tracking-Cookies. Wenn du zustimmst, speichern wir deine Einstellungen lokal in deinem Browser.</p>
+      </div>
+      <div class="cookie-banner-actions">
+        <button class="button button-secondary" id="cookie-reject" type="button" data-i18n="cookieReject">Ohne Speicherung fortfahren</button>
+        <button class="button button-primary" id="cookie-accept" type="button" data-i18n="cookieAccept">Einstellungen erlauben</button>
+      </div>
+    </aside>
   </body>
 </html>

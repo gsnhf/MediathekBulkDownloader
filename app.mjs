@@ -2,6 +2,8 @@ import { buildRequest, chooseVideoUrl } from './search.mjs';
 import { runWithConcurrency, saveResponseToDirectory } from './download.mjs';
 
 const API_URL = 'https://mediathekviewweb.de/api/query';
+const PREFERENCES_KEY = 'mediathek-finder-preferences';
+const CONSENT_KEY = 'mediathek-finder-preferences-consent';
 const elements = {
   form: document.querySelector('#search-form'),
   query: document.querySelector('#query'),
@@ -18,6 +20,7 @@ const elements = {
   status: document.querySelector('#status'),
   progress: document.querySelector('#download-progress'),
   progressList: document.querySelector('#download-progress-list'),
+  progressToggle: document.querySelector('#progress-toggle'),
   cancelDownload: document.querySelector('#cancel-download'),
   selectPage: document.querySelector('#select-page'),
   downloadSelected: document.querySelector('#download-selected'),
@@ -30,6 +33,10 @@ const elements = {
   chooseFolder: document.querySelector('#choose-folder'),
   helpToggle: document.querySelector('#help-toggle'),
   help: document.querySelector('#search-help'),
+  cookieBanner: document.querySelector('#cookie-banner'),
+  cookieAccept: document.querySelector('#cookie-accept'),
+  cookieReject: document.querySelector('#cookie-reject'),
+  cookieSettings: document.querySelector('#cookie-settings'),
 };
 
 const messages = {
@@ -58,6 +65,15 @@ const messages = {
     sortChannel: 'Sender A–Z',
     sortTitle: 'Titel A–Z',
     pageSizeLabel: 'Treffer pro Seite',
+    collapseDownloads: 'Einklappen',
+    expandDownloads: 'Ausklappen',
+    cookieBannerTitle: 'Cookie-Hinweis',
+    cookieBannerCopy: 'Diese Anwendung verwendet keine Tracking-Cookies. Wenn du zustimmst, speichern wir deine Einstellungen lokal in deinem Browser.',
+    cookieBannerStorageUnavailable: 'Der Browser-Speicher ist nicht verfügbar. Einstellungen können in diesem Browser nicht gespeichert werden.',
+    cookieAccept: 'Einstellungen erlauben',
+    cookieReject: 'Ohne Speicherung fortfahren',
+    cookieSettings: 'Cookie-Einstellungen',
+    storageUnavailable: 'Der Browser-Speicher ist nicht verfügbar. Deine Einstellungen konnten nicht gespeichert werden.',
     helpToggle: 'Suchhilfe',
     helpTitle: 'Suchsyntax',
     helpIntro: 'Ein normaler Begriff sucht in Thema und Titel. Filter lassen sich kombinieren:',
@@ -176,6 +192,15 @@ const messages = {
     sortChannel: 'Channel A–Z',
     sortTitle: 'Title A–Z',
     pageSizeLabel: 'Results per page',
+    collapseDownloads: 'Collapse',
+    expandDownloads: 'Expand',
+    cookieBannerTitle: 'Cookie notice',
+    cookieBannerCopy: 'This app does not use tracking cookies. If you agree, your settings will be stored locally in your browser.',
+    cookieBannerStorageUnavailable: 'Browser storage is unavailable. Settings cannot be saved in this browser.',
+    cookieAccept: 'Allow settings storage',
+    cookieReject: 'Continue without saving',
+    cookieSettings: 'Cookie settings',
+    storageUnavailable: 'Browser storage is unavailable. Your settings could not be saved.',
     helpToggle: 'Search help',
     helpTitle: 'Search syntax',
     helpIntro: 'A plain term searches topics and titles. Combine filters as needed:',
@@ -287,14 +312,45 @@ let currentTheme = 'light';
 let currentQueryInfo = null;
 let hasSearched = false;
 let lastStatus = null;
+let consentState = null;
+let storageAvailable = true;
+let progressCollapsed = false;
+
+restorePreferences();
+elements.cookieBanner.hidden = storageAvailable && (consentState === 'accepted' || consentState === 'rejected');
 
 elements.language.addEventListener('change', () => {
   currentLanguage = elements.language.value;
   applyLanguage();
+  savePreferences();
 });
 elements.themeToggle.addEventListener('click', () => {
   currentTheme = currentTheme === 'light' ? 'dark' : 'light';
   applyTheme();
+  savePreferences();
+});
+elements.sort.addEventListener('change', savePreferences);
+elements.everywhere.addEventListener('change', savePreferences);
+elements.future.addEventListener('change', savePreferences);
+elements.quality.addEventListener('change', () => {
+  savePreferences();
+  if (currentQueryInfo) renderResults(currentQueryInfo);
+});
+elements.concurrency.addEventListener('change', savePreferences);
+elements.pageSize.addEventListener('change', () => {
+  currentPage = 0;
+  savePreferences();
+  if (hasSearched) search();
+  else updatePagination();
+});
+elements.progressToggle.addEventListener('click', () => {
+  setProgressCollapsed(!progressCollapsed);
+  savePreferences();
+});
+elements.cookieAccept.addEventListener('click', () => setPreferencesConsent('accepted'));
+elements.cookieReject.addEventListener('click', () => setPreferencesConsent('rejected'));
+elements.cookieSettings.addEventListener('click', () => {
+  elements.cookieBanner.hidden = false;
 });
 applyLanguage();
 
@@ -350,6 +406,74 @@ function pageSize() {
   return Number(elements.pageSize.value);
 }
 
+function restorePreferences() {
+  try {
+    consentState = localStorage.getItem(CONSENT_KEY);
+    if (consentState !== 'accepted') return;
+
+    const saved = localStorage.getItem(PREFERENCES_KEY);
+    if (!saved) return;
+    const preferences = JSON.parse(saved);
+    if (['de', 'en'].includes(preferences.language)) currentLanguage = preferences.language;
+    if (['light', 'dark'].includes(preferences.theme)) currentTheme = preferences.theme;
+    if (['timestamp_desc', 'timestamp_asc', 'duration_desc', 'duration_asc', 'channel_asc', 'title_asc'].includes(preferences.sort)) {
+      elements.sort.value = preferences.sort;
+    }
+    if (['10', '20', '50'].includes(String(preferences.pageSize))) elements.pageSize.value = String(preferences.pageSize);
+    if (['normal', 'hd', 'low'].includes(preferences.quality)) elements.quality.value = preferences.quality;
+    if (['1', '2', '3'].includes(String(preferences.concurrency))) elements.concurrency.value = String(preferences.concurrency);
+    if (typeof preferences.everywhere === 'boolean') elements.everywhere.checked = preferences.everywhere;
+    if (typeof preferences.future === 'boolean') elements.future.checked = preferences.future;
+    if (typeof preferences.progressCollapsed === 'boolean') setProgressCollapsed(preferences.progressCollapsed);
+  } catch (error) {
+    storageAvailable = false;
+    console.warn('Could not read saved preferences from browser storage.', error);
+  }
+}
+
+function savePreferences() {
+  if (consentState !== 'accepted' || !storageAvailable) return;
+  const preferences = {
+    language: currentLanguage,
+    theme: currentTheme,
+    sort: elements.sort.value,
+    pageSize: pageSize(),
+    quality: elements.quality.value,
+    concurrency: elements.concurrency.value,
+    everywhere: elements.everywhere.checked,
+    future: elements.future.checked,
+    progressCollapsed,
+  };
+  try {
+    localStorage.setItem(PREFERENCES_KEY, JSON.stringify(preferences));
+  } catch (error) {
+    storageAvailable = false;
+    console.warn('Could not save preferences to browser storage.', error);
+    setStatus('storageUnavailable', 'warning');
+  }
+}
+
+function setPreferencesConsent(consent) {
+  consentState = consent;
+  try {
+    localStorage.setItem(CONSENT_KEY, consent);
+    if (consent === 'rejected') localStorage.removeItem(PREFERENCES_KEY);
+  } catch (error) {
+    storageAvailable = false;
+    console.warn('Could not save preferences consent to browser storage.', error);
+    setStatus('storageUnavailable', 'warning');
+  }
+  elements.cookieBanner.hidden = true;
+  if (consent === 'accepted') savePreferences();
+}
+
+function setProgressCollapsed(collapsed) {
+  progressCollapsed = collapsed;
+  elements.progressList.hidden = collapsed;
+  elements.progressToggle.setAttribute('aria-expanded', String(!collapsed));
+  elements.progressToggle.textContent = translate(collapsed ? 'expandDownloads' : 'collapseDownloads');
+}
+
 function translate(key, values = {}) {
   const template = messages[currentLanguage][key] ?? messages.de[key] ?? key;
   return template.replace(/\{(\w+)\}/g, (_match, name) => String(values[name] ?? ''));
@@ -369,11 +493,15 @@ function applyLanguage() {
   for (const element of document.querySelectorAll('[data-i18n-aria-label]')) {
     element.setAttribute('aria-label', translate(element.dataset.i18nAriaLabel));
   }
+  if (!storageAvailable) {
+    elements.cookieBanner.querySelector('#cookie-banner-copy').textContent = translate('cookieBannerStorageUnavailable');
+  }
 
   updateFolderStatus();
   elements.chooseFolder.textContent = translate(directoryHandle ? 'folderChange' : 'chooseFolder');
   elements.downloadSelectedLabel.textContent = translate('downloadSelected');
   elements.cancelDownload.textContent = translate(elements.cancelDownload.disabled ? 'cancelAlling' : 'cancelAll');
+  setProgressCollapsed(progressCollapsed);
 
   if (lastStatus) {
     setStatus(lastStatus.key, lastStatus.kind, lastStatus.values);
