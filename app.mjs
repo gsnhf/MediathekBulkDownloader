@@ -1,4 +1,4 @@
-import { buildRequest, chooseVideoUrl, parseQuery } from './search.mjs';
+import { buildRequest, chooseVideoUrl, parseQuery, removeDuplicateResults } from './search.mjs';
 import { runWithConcurrency, saveResponseToDirectory } from './download.mjs';
 
 const API_URL = 'https://mediathekviewweb.de/api/query';
@@ -11,6 +11,7 @@ const elements = {
   query: document.querySelector('#query'),
   everywhere: document.querySelector('#everywhere'),
   future: document.querySelector('#future'),
+  removeDuplicates: document.querySelector('#remove-duplicates'),
   sort: document.querySelector('#sort'),
   pageSize: document.querySelector('#page-size'),
   quality: document.querySelector('#quality'),
@@ -59,6 +60,7 @@ const messages = {
     search: 'Suchen',
     everywhere: 'Überall suchen',
     future: 'Zukünftige Sendungen',
+    removeDuplicates: 'Duplikate entfernen',
     sortLabel: 'Sortieren nach',
     sortNewest: 'Neueste zuerst',
     sortOldest: 'Älteste zuerst',
@@ -202,6 +204,7 @@ const messages = {
     search: 'Search',
     everywhere: 'Search everywhere',
     future: 'Include upcoming programmes',
+    removeDuplicates: 'Remove duplicates',
     sortLabel: 'Sort by',
     sortNewest: 'Newest first',
     sortOldest: 'Oldest first',
@@ -367,6 +370,15 @@ elements.themeToggle.addEventListener('click', () => {
 elements.sort.addEventListener('change', savePreferences);
 elements.everywhere.addEventListener('change', savePreferences);
 elements.future.addEventListener('change', savePreferences);
+elements.removeDuplicates.addEventListener('change', () => {
+  currentPage = 0;
+  selectedEntries.clear();
+  for (const checkbox of elements.results.querySelectorAll('.result-checkbox')) checkbox.checked = false;
+  renderSelection();
+  savePreferences();
+  if (hasSearched) search();
+  else updatePagination();
+});
 elements.quality.addEventListener('change', () => {
   savePreferences();
   if (currentQueryInfo) renderResults(currentQueryInfo);
@@ -476,6 +488,7 @@ function restorePreferences() {
     }
     if (typeof preferences.everywhere === 'boolean') elements.everywhere.checked = preferences.everywhere;
     if (typeof preferences.future === 'boolean') elements.future.checked = preferences.future;
+    if (typeof preferences.removeDuplicates === 'boolean') elements.removeDuplicates.checked = preferences.removeDuplicates;
     if (typeof preferences.progressCollapsed === 'boolean') setProgressCollapsed(preferences.progressCollapsed);
   } catch (error) {
     storageAvailable = false;
@@ -494,6 +507,7 @@ function savePreferences() {
     concurrency: elements.concurrency.value,
     everywhere: elements.everywhere.checked,
     future: elements.future.checked,
+    removeDuplicates: elements.removeDuplicates.checked,
     progressCollapsed,
   };
   try {
@@ -660,7 +674,9 @@ async function search() {
   elements.summary.textContent = translate('searching');
   setStatus('');
 
-  const loadAllResults = elements.pageSize.value === 'all' || excludedTitles.length > 0;
+  const loadAllResults = elements.pageSize.value === 'all'
+    || excludedTitles.length > 0
+    || elements.removeDuplicates.checked;
   const body = buildRequest(query, {
     ...searchOptions,
     page: loadAllResults ? 0 : currentPage,
@@ -687,15 +703,21 @@ async function search() {
       }
     }
     currentQueryInfo = result.queryInfo;
-    if (excludedTitles.length) {
-      clientResultSet = results.filter((entry) => {
+    const filteredResults = excludedTitles.length
+      ? results.filter((entry) => {
         const title = String(entry.title ?? '').toLowerCase();
         return !excludedTitles.some((term) => title.includes(term));
-      });
+      })
+      : results;
+    const finalResults = elements.removeDuplicates.checked
+      ? removeDuplicateResults(filteredResults)
+      : filteredResults;
+    if (excludedTitles.length || elements.removeDuplicates.checked) {
+      clientResultSet = finalResults;
       totalResults = clientResultSet.length;
       renderClientPage();
     } else {
-      currentResults = results;
+      currentResults = finalResults;
       totalResults = resultCount;
       renderResults(result.queryInfo);
     }

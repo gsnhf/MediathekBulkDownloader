@@ -67,6 +67,20 @@ export function buildRequest(query, options = {}) {
   return body;
 }
 
+export function removeDuplicateResults(results) {
+  const seen = new Set();
+  return results.filter((entry) => {
+    const name = String(entry.title ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+    const size = Number(entry.size);
+    if (!name || entry.size === null || entry.size === undefined || !Number.isFinite(size)) return true;
+
+    const key = JSON.stringify([name, size]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 export function chooseVideoUrl(entry, quality = 'normal') {
   const candidates = {
     hd: entry.url_video_hd,

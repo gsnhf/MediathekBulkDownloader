@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildRequest, chooseVideoUrl, parseQuery } from '../search.mjs';
+import { buildRequest, chooseVideoUrl, parseQuery, removeDuplicateResults } from '../search.mjs';
 import {
   reserveAvailableFilename,
   runWithConcurrency,
@@ -45,6 +45,25 @@ test('parses hyphenated terms as case-insensitive title exclusions', () => {
 test('excludes are not sent as positive API search terms', () => {
   assert.deepEqual(buildRequest('Doku -Englisch').queries, [
     { fields: ['topic', 'title'], query: 'doku' },
+  ]);
+});
+
+test('removes only results with the same normalized title and file size', () => {
+  const results = [
+    { title: 'Sendung 1', size: 1024 },
+    { title: ' sendung   1 ', size: '1024' },
+    { title: 'Sendung 1', size: 2048 },
+    { title: 'Sendung 2', size: 1024 },
+    { title: 'Sendung 1', size: null },
+    { title: '', size: 1024 },
+  ];
+
+  assert.deepEqual(removeDuplicateResults(results), [
+    results[0],
+    results[2],
+    results[3],
+    results[4],
+    results[5],
   ]);
 });
 
