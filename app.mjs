@@ -427,6 +427,9 @@ elements.nextPage.addEventListener('click', () => {
 });
 
 elements.selectPage.addEventListener('change', () => {
+  for (const checkbox of elements.results.querySelectorAll('.result-checkbox')) {
+    checkbox.checked = elements.selectPage.checked;
+  }
   for (const entry of currentResults) {
     if (elements.selectPage.checked) selectedEntries.set(entry.id, entry);
     else selectedEntries.delete(entry.id);
