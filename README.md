@@ -35,10 +35,11 @@ By default, an unprefixed term searches topics and titles. The MediathekViewWeb 
 | `#` | Topic | `#Doku` |
 | `+` | Title | `+Chocolate` |
 | `*` | Description | `*Berlin` |
+| `-` | Exclude matching words in titles | `-English` |
 | `>` | Longer than (minutes) | `>80` |
 | `<` | Shorter than (minutes) | `<10` |
 
-Example: `!ZDFinfo #space #universe >30`. The **Search everywhere** option also searches unprefixed terms in channels and descriptions. **Include upcoming programmes** adds scheduled content to the results.
+Example: `!ZDFinfo #space #universe >30 -English`. Exclusion terms can be combined with a positive search term and remove results whose title contains the term (case-insensitive). Search terms can also be supplied in a URL using `?q=space%20-English`; submitting a search updates the URL so it can be shared. The **Search everywhere** option also searches unprefixed terms in channels and descriptions. **Include upcoming programmes** adds scheduled content to the results.
 
 ## Downloads and destination
 

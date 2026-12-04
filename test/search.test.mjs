@@ -19,6 +19,7 @@ test('parses MediathekViewWeb selectors and minute-based duration filters', () =
     ],
     duration_min: 1800,
     duration_max: 5400,
+    excludedTitles: [],
   });
 });
 
@@ -27,8 +28,24 @@ test('uses the default topic/title fields or searches all fields when requested'
     queries: [{ fields: ['topic', 'title'], query: 'weltall' }],
     duration_min: undefined,
     duration_max: undefined,
+    excludedTitles: [],
   });
   assert.deepEqual(parseQuery('Weltall', true).queries[0].fields, ['channel', 'topic', 'title', 'description']);
+});
+
+test('parses hyphenated terms as case-insensitive title exclusions', () => {
+  assert.deepEqual(parseQuery('Doku -Englisch -dub'), {
+    queries: [{ fields: ['topic', 'title'], query: 'doku' }],
+    duration_min: undefined,
+    duration_max: undefined,
+    excludedTitles: ['englisch', 'dub'],
+  });
+});
+
+test('excludes are not sent as positive API search terms', () => {
+  assert.deepEqual(buildRequest('Doku -Englisch').queries, [
+    { fields: ['topic', 'title'], query: 'doku' },
+  ]);
 });
 
 test('builds the API request with pagination, sort, and future-content filter', () => {

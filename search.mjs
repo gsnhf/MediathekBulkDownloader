@@ -4,6 +4,7 @@ export function parseQuery(query, everywhere = false) {
   const titles = [];
   const descriptions = [];
   const generics = [];
+  const excludedTitles = [];
   let duration_min;
   let duration_max;
 
@@ -22,6 +23,8 @@ export function parseQuery(query, everywhere = false) {
     } else if (token.startsWith('<')) {
       const minutes = Number(token.slice(1));
       if (Number.isFinite(minutes)) duration_max = minutes * 60;
+    } else if (token.startsWith('-') && token.length > 1) {
+      excludedTitles.push(token.slice(1));
     } else {
       generics.push(token);
     }
@@ -44,7 +47,7 @@ export function parseQuery(query, everywhere = false) {
     queries.push({ fields, query: generics.join(' ') });
   }
 
-  return { queries, duration_min, duration_max };
+  return { queries, duration_min, duration_max, excludedTitles };
 }
 
 export function buildRequest(query, options = {}) {

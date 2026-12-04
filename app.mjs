@@ -1,4 +1,4 @@
-import { buildRequest, chooseVideoUrl } from './search.mjs';
+import { buildRequest, chooseVideoUrl, parseQuery } from './search.mjs';
 import { runWithConcurrency, saveResponseToDirectory } from './download.mjs';
 
 const API_URL = 'https://mediathekviewweb.de/api/query';
@@ -83,10 +83,13 @@ const messages = {
     fieldTopic: 'Thema, zum Beispiel Dokumentation oder Film',
     fieldTitle: 'Titel',
     fieldDescription: 'Beschreibung',
+    excludeTitle: 'Treffer mit diesem Titelbegriff ausschließen',
     durationLonger: 'Länger als 80 Minuten',
     durationShorter: 'Kürzer als 10 Minuten',
     helpExample: 'Beispiel:',
-    helpNote: 'Mehrere Begriffe im selben Filter werden mit Komma verknüpft, z. B. #Olympia,Tokio. Mehrere Filter desselben Typs sind Alternativen, z. B. !ARD !ZDF.',
+    helpExampleQuery: '!ZDFinfo #Weltall #Universum >30 -englisch',
+    helpNote: 'Mehrere Begriffe im selben Filter werden mit Komma verknüpft, z. B. #Olympia,Tokio. Mehrere Filter desselben Typs sind Alternativen, z. B. !ARD !ZDF. Mit -Begriffen werden Titel mit diesem Begriff ausgeschlossen.',
+    excludeRequiresPositiveQuery: 'Bitte gib mindestens einen Suchbegriff zusätzlich zum Ausschlussfilter ein.',
     downloadSettings: 'Download-Einstellungen',
     folderInitial: 'Noch kein Zielordner ausgewählt. Für die Ordnerauswahl muss die Seite über HTTPS oder localhost geöffnet sein.',
     folderUnsafe: 'Ordnerwahl ist auf dieser HTTP-Adresse gesperrt. Verwende HTTPS oder localhost.',
@@ -212,10 +215,13 @@ const messages = {
     fieldTopic: 'Topic, e.g. documentary or film',
     fieldTitle: 'Title',
     fieldDescription: 'Description',
+    excludeTitle: 'Exclude results with this title term',
     durationLonger: 'Longer than 80 minutes',
     durationShorter: 'Shorter than 10 minutes',
     helpExample: 'Example:',
-    helpNote: 'Separate terms in one filter with commas, e.g. #Olympics,Tokyo. Repeating a filter type adds alternatives, e.g. !ARD !ZDF.',
+    helpExampleQuery: '!ZDFinfo #space #universe >30 -english',
+    helpNote: 'Separate terms in one filter with commas, e.g. #Olympics,Tokyo. Repeating a filter type adds alternatives, e.g. !ARD !ZDF. Terms prefixed with - exclude matching words in titles.',
+    excludeRequiresPositiveQuery: 'Enter at least one search term in addition to the exclusion filter.',
     downloadSettings: 'Download settings',
     folderInitial: 'No destination selected. Folder selection requires HTTPS or localhost.',
     folderUnsafe: 'Folder selection is blocked on this HTTP address. Use HTTPS or localhost.',
@@ -302,6 +308,7 @@ const messages = {
 };
 
 let currentResults = [];
+let clientResultSet = null;
 let selectedEntries = new Map();
 let directoryHandle = null;
 let currentPage = 0;
@@ -345,7 +352,8 @@ elements.concurrency.addEventListener('change', savePreferences);
 elements.pageSize.addEventListener('change', () => {
   currentPage = 0;
   savePreferences();
-  if (hasSearched) search();
+  if (clientResultSet) renderClientPage();
+  else if (hasSearched) search();
   else updatePagination();
 });
 elements.progressToggle.addEventListener('click', () => {
@@ -363,20 +371,23 @@ elements.form.addEventListener('submit', (event) => {
   event.preventDefault();
   currentPage = 0;
   selectedEntries.clear();
+  updateQueryUrl(elements.query.value.trim());
   search();
 });
 
 elements.previousPage.addEventListener('click', () => {
   if (currentPage > 0) {
     currentPage -= 1;
-    search();
+    if (clientResultSet) renderClientPage();
+    else search();
   }
 });
 
 elements.nextPage.addEventListener('click', () => {
   if ((currentPage + 1) * pageSize() < totalResults) {
     currentPage += 1;
-    search();
+    if (clientResultSet) renderClientPage();
+    else search();
   }
 });
 
@@ -396,6 +407,13 @@ elements.helpToggle.addEventListener('click', () => {
   elements.helpToggle.setAttribute('aria-expanded', String(!isExpanded));
   elements.help.hidden = isExpanded;
 });
+
+const initialQuery = new URLSearchParams(window.location.search).get('q')
+  ?? new URLSearchParams(window.location.search).get('query');
+if (initialQuery?.trim()) {
+  elements.query.value = initialQuery;
+  search();
+}
 
 function cancelAllDownloads() {
   if (!downloadSessionActive) return;
@@ -483,6 +501,14 @@ function setProgressCollapsed(collapsed) {
   elements.progressToggle.textContent = translate(collapsed ? 'expandDownloads' : 'collapseDownloads');
 }
 
+function updateQueryUrl(query) {
+  const url = new URL(window.location.href);
+  if (query) url.searchParams.set('q', query);
+  else url.searchParams.delete('q');
+  url.searchParams.delete('query');
+  window.history.replaceState(null, '', url);
+}
+
 function translate(key, values = {}) {
   const template = messages[currentLanguage][key] ?? messages.de[key] ?? key;
   return template.replace(/\{(\w+)\}/g, (_match, name) => String(values[name] ?? ''));
@@ -517,7 +543,14 @@ function applyLanguage() {
   }
   if (hasSearched) {
     if (currentQueryInfo) renderResults(currentQueryInfo);
-    else elements.summary.textContent = translate(lastStatus?.key === 'searchFailed' ? 'searchErrorSummary' : 'searching');
+    else {
+      const summaryKey = lastStatus?.key === 'searchFailed'
+        ? 'searchErrorSummary'
+        : lastStatus?.key === 'excludeRequiresPositiveQuery'
+          ? 'excludeRequiresPositiveQuery'
+          : 'searching';
+      elements.summary.textContent = translate(summaryKey);
+    }
   } else {
     elements.summary.textContent = translate('resultInitial');
   }
@@ -563,27 +596,46 @@ async function search() {
   const query = elements.query.value.trim();
   if (!query) {
     hasSearched = false;
+    clientResultSet = null;
     currentQueryInfo = null;
+    currentResults = [];
+    totalResults = 0;
     elements.summary.textContent = translate('resultInitial');
     elements.results.replaceChildren();
+    updatePagination();
     return;
   }
 
   hasSearched = true;
+  clientResultSet = null;
   searchController?.abort();
   const controller = new AbortController();
   searchController = controller;
   const activeRequest = ++requestNumber;
-  elements.results.setAttribute('aria-busy', 'true');
-  elements.summary.textContent = translate('searching');
-  setStatus('');
-
   const searchOptions = {
     everywhere: elements.everywhere.checked,
     future: elements.future.checked,
     sort: elements.sort.value,
   };
-  const loadAllResults = elements.pageSize.value === 'all';
+  const parsedQuery = parseQuery(query, searchOptions.everywhere);
+  const excludedTitles = parsedQuery.excludedTitles;
+  if (excludedTitles.length && parsedQuery.queries.length === 0) {
+    currentResults = [];
+    totalResults = 0;
+    currentQueryInfo = null;
+    elements.results.replaceChildren();
+    elements.results.removeAttribute('aria-busy');
+    elements.summary.textContent = translate('excludeRequiresPositiveQuery');
+    setStatus('excludeRequiresPositiveQuery', 'warning');
+    updatePagination();
+    return;
+  }
+
+  elements.results.setAttribute('aria-busy', 'true');
+  elements.summary.textContent = translate('searching');
+  setStatus('');
+
+  const loadAllResults = elements.pageSize.value === 'all' || excludedTitles.length > 0;
   const body = buildRequest(query, {
     ...searchOptions,
     page: loadAllResults ? 0 : currentPage,
@@ -609,13 +661,23 @@ async function search() {
         results.push(...nextResult.results);
       }
     }
-    currentResults = results;
-    totalResults = resultCount;
     currentQueryInfo = result.queryInfo;
-    renderResults(result.queryInfo);
+    if (excludedTitles.length) {
+      clientResultSet = results.filter((entry) => {
+        const title = String(entry.title ?? '').toLowerCase();
+        return !excludedTitles.some((term) => title.includes(term));
+      });
+      totalResults = clientResultSet.length;
+      renderClientPage();
+    } else {
+      currentResults = results;
+      totalResults = resultCount;
+      renderResults(result.queryInfo);
+    }
   } catch (error) {
     if (error.name === 'AbortError' || activeRequest !== requestNumber) return;
     currentResults = [];
+    clientResultSet = null;
     totalResults = 0;
     currentQueryInfo = null;
     elements.results.replaceChildren();
@@ -627,6 +689,13 @@ async function search() {
       updatePagination();
     }
   }
+}
+
+function renderClientPage() {
+  if (!clientResultSet) return;
+  const start = currentPage * pageSize();
+  currentResults = clientResultSet.slice(start, start + pageSize());
+  renderResults(currentQueryInfo);
 }
 
 async function fetchSearchResults(body, signal) {
