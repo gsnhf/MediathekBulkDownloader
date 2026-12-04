@@ -55,7 +55,7 @@ export function buildRequest(query, options = {}) {
     sortBy,
     sortOrder,
     future: Boolean(options.future),
-    offset: (options.page ?? 0) * (options.pageSize ?? 20),
+    offset: options.offset ?? (options.page ?? 0) * (options.pageSize ?? 20),
     size: options.pageSize ?? 20,
   };
 

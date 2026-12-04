@@ -48,6 +48,12 @@ test('builds the API request with pagination, sort, and future-content filter', 
   });
 });
 
+test('builds chunked all-results requests with an explicit offset', () => {
+  const request = buildRequest('Weltall', { pageSize: 100, offset: 200 });
+  assert.equal(request.offset, 200);
+  assert.equal(request.size, 100);
+});
+
 test('chooses requested quality and falls back when it is unavailable', () => {
   const entry = {
     url_video: 'https://cdn.example/standard.mp4',

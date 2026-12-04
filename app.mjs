@@ -2,6 +2,7 @@ import { buildRequest, chooseVideoUrl } from './search.mjs';
 import { runWithConcurrency, saveResponseToDirectory } from './download.mjs';
 
 const API_URL = 'https://mediathekviewweb.de/api/query';
+const SEARCH_BATCH_SIZE = 100;
 const PREFERENCES_KEY = 'mediathek-finder-preferences';
 const CONSENT_KEY = 'mediathek-finder-preferences-consent';
 const elements = {
@@ -65,6 +66,7 @@ const messages = {
     sortChannel: 'Sender A–Z',
     sortTitle: 'Titel A–Z',
     pageSizeLabel: 'Treffer pro Seite',
+    pageSizeAll: 'Alle',
     collapseDownloads: 'Einklappen',
     expandDownloads: 'Ausklappen',
     cookieBannerTitle: 'Cookie-Hinweis',
@@ -109,6 +111,7 @@ const messages = {
     resultRange: 'Treffer {start}–{end} von {total}',
     catalogueUpdated: 'Filmliste aktualisiert',
     noResults: 'Keine Treffer gefunden.',
+    incompleteSearchResults: 'Die vollständige Trefferliste konnte nicht geladen werden. Bitte versuche es erneut.',
     selectPage: 'Seite auswählen',
     downloadSelected: 'Auswahl herunterladen',
     downloadsHeading: 'Downloads',
@@ -192,6 +195,7 @@ const messages = {
     sortChannel: 'Channel A–Z',
     sortTitle: 'Title A–Z',
     pageSizeLabel: 'Results per page',
+    pageSizeAll: 'All',
     collapseDownloads: 'Collapse',
     expandDownloads: 'Expand',
     cookieBannerTitle: 'Cookie notice',
@@ -236,6 +240,7 @@ const messages = {
     resultRange: 'Results {start}–{end} of {total}',
     catalogueUpdated: 'Catalogue updated',
     noResults: 'No results found.',
+    incompleteSearchResults: 'Could not load all results. Please try again.',
     selectPage: 'Select page',
     downloadSelected: 'Download selection',
     downloadsHeading: 'Downloads',
@@ -403,7 +408,9 @@ function cancelAllDownloads() {
 }
 
 function pageSize() {
-  return Number(elements.pageSize.value);
+  return elements.pageSize.value === 'all'
+    ? Math.max(totalResults, 1)
+    : Number(elements.pageSize.value);
 }
 
 function restorePreferences() {
@@ -419,7 +426,9 @@ function restorePreferences() {
     if (['timestamp_desc', 'timestamp_asc', 'duration_desc', 'duration_asc', 'channel_asc', 'title_asc'].includes(preferences.sort)) {
       elements.sort.value = preferences.sort;
     }
-    if (['10', '20', '50'].includes(String(preferences.pageSize))) elements.pageSize.value = String(preferences.pageSize);
+    if (['10', '20', '50', '100', 'all'].includes(String(preferences.pageSize))) {
+      elements.pageSize.value = String(preferences.pageSize);
+    }
     if (['normal', 'hd', 'low'].includes(preferences.quality)) elements.quality.value = preferences.quality;
     if (['1', '2', '3'].includes(String(preferences.concurrency))) elements.concurrency.value = String(preferences.concurrency);
     if (typeof preferences.everywhere === 'boolean') elements.everywhere.checked = preferences.everywhere;
@@ -437,7 +446,7 @@ function savePreferences() {
     language: currentLanguage,
     theme: currentTheme,
     sort: elements.sort.value,
-    pageSize: pageSize(),
+    pageSize: elements.pageSize.value === 'all' ? 'all' : pageSize(),
     quality: elements.quality.value,
     concurrency: elements.concurrency.value,
     everywhere: elements.everywhere.checked,
@@ -562,38 +571,48 @@ async function search() {
 
   hasSearched = true;
   searchController?.abort();
-  searchController = new AbortController();
+  const controller = new AbortController();
+  searchController = controller;
   const activeRequest = ++requestNumber;
   elements.results.setAttribute('aria-busy', 'true');
   elements.summary.textContent = translate('searching');
   setStatus('');
 
-  const body = buildRequest(query, {
+  const searchOptions = {
     everywhere: elements.everywhere.checked,
     future: elements.future.checked,
     sort: elements.sort.value,
-    page: currentPage,
-    pageSize: pageSize(),
+  };
+  const loadAllResults = elements.pageSize.value === 'all';
+  const body = buildRequest(query, {
+    ...searchOptions,
+    page: loadAllResults ? 0 : currentPage,
+    pageSize: loadAllResults ? SEARCH_BATCH_SIZE : pageSize(),
   });
 
   try {
-    const response = await fetch(API_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-      body: JSON.stringify(body),
-      signal: searchController.signal,
-    });
-    if (!response.ok) throw new Error(translate('searchHttpError', { status: response.status }));
-
-    const data = await response.json();
-    if (data.err) throw new Error(Array.isArray(data.err) ? data.err.join(', ') : String(data.err));
-    if (!Array.isArray(data.result?.results)) throw new Error(translate('invalidSearchResponse'));
+    const result = await fetchSearchResults(body, controller.signal);
     if (activeRequest !== requestNumber) return;
 
-    currentResults = data.result.results;
-    totalResults = Number(data.result.queryInfo?.totalResults ?? currentResults.length);
-    currentQueryInfo = data.result.queryInfo;
-    renderResults(data.result.queryInfo);
+    const results = [...result.results];
+    const resultCount = Number(result.queryInfo?.totalResults ?? results.length);
+    if (loadAllResults) {
+      while (results.length < resultCount) {
+        const nextBody = buildRequest(query, {
+          ...searchOptions,
+          pageSize: SEARCH_BATCH_SIZE,
+          offset: results.length,
+        });
+        const nextResult = await fetchSearchResults(nextBody, controller.signal);
+        if (activeRequest !== requestNumber) return;
+        if (nextResult.results.length === 0) throw new Error(translate('incompleteSearchResults'));
+        results.push(...nextResult.results);
+      }
+    }
+    currentResults = results;
+    totalResults = resultCount;
+    currentQueryInfo = result.queryInfo;
+    renderResults(result.queryInfo);
   } catch (error) {
     if (error.name === 'AbortError' || activeRequest !== requestNumber) return;
     currentResults = [];
@@ -608,6 +627,21 @@ async function search() {
       updatePagination();
     }
   }
+}
+
+async function fetchSearchResults(body, signal) {
+  const response = await fetch(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!response.ok) throw new Error(translate('searchHttpError', { status: response.status }));
+
+  const data = await response.json();
+  if (data.err) throw new Error(Array.isArray(data.err) ? data.err.join(', ') : String(data.err));
+  if (!Array.isArray(data.result?.results)) throw new Error(translate('invalidSearchResponse'));
+  return data.result;
 }
 
 function renderResults(queryInfo) {
@@ -722,7 +756,9 @@ function updateDownloadControls() {
 }
 
 function updatePagination() {
-  const pageCount = Math.max(1, Math.ceil(totalResults / pageSize()));
+  const pageCount = elements.pageSize.value === 'all'
+    ? 1
+    : Math.max(1, Math.ceil(totalResults / pageSize()));
   elements.previousPage.disabled = currentPage === 0 || currentResults.length === 0;
   elements.nextPage.disabled = currentPage + 1 >= pageCount || currentResults.length === 0;
   elements.pageLabel.textContent = totalResults
