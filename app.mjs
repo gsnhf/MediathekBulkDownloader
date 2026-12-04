@@ -3,6 +3,7 @@ import { runWithConcurrency, saveResponseToDirectory } from './download.mjs';
 
 const API_URL = 'https://mediathekviewweb.de/api/query';
 const SEARCH_BATCH_SIZE = 100;
+const SPEED_SAMPLE_MIN_SECONDS = 0.5;
 const PREFERENCES_KEY = 'mediathek-finder-preferences';
 const CONSENT_KEY = 'mediathek-finder-preferences-consent';
 const elements = {
@@ -161,6 +162,9 @@ const messages = {
     savedDetail: '{size} gespeichert.',
     loadedDetail: '{size} geladen',
     progressDetail: '{loaded} von {total}{suffix}',
+    downloadSpeed: 'Geschwindigkeit: {speed}/s',
+    remainingTime: 'noch ca. {time}',
+    remainingTimeUnknown: 'Restzeit unbekannt',
     savedSuffix: ' gespeichert.',
     noSafeDownload: 'Für diesen Eintrag ist keine sichere HTTPS-Video-URL verfügbar.',
     videoServerHttp: 'Der Videoserver antwortet mit HTTP {status}.',
@@ -178,6 +182,7 @@ const messages = {
     batchSavedMany: '{count} Downloads gespeichert.',
     hourUnit: 'Std.',
     minuteUnit: 'Min.',
+    secondUnit: 'Sek.',
     englishLanguage: 'English',
   },
   en: {
@@ -300,6 +305,9 @@ const messages = {
     savedDetail: '{size} saved.',
     loadedDetail: '{size} downloaded',
     progressDetail: '{loaded} of {total}{suffix}',
+    downloadSpeed: 'Speed: {speed}/s',
+    remainingTime: 'about {time} remaining',
+    remainingTimeUnknown: 'Remaining time unknown',
     savedSuffix: ' saved.',
     noSafeDownload: 'No secure HTTPS video URL is available for this entry.',
     videoServerHttp: 'The video server returned HTTP {status}.',
@@ -317,6 +325,7 @@ const messages = {
     batchSavedMany: '{count} downloads saved.',
     hourUnit: 'hr',
     minuteUnit: 'min',
+    secondUnit: 'sec',
     englishLanguage: 'English',
   },
 };
@@ -1041,6 +1050,8 @@ function createDownloadJob(entry, index, count, managed) {
     detail,
     loaded: 0,
     total: null,
+    startedAt: performance.now(),
+    speedBytesPerSecond: null,
     status: managed ? 'active' : 'browser',
     error: '',
   };
@@ -1058,6 +1069,12 @@ function cancelDownloadJob(job) {
 
 function updateDownloadJob(job, loaded, total, state = 'active', detail = '') {
   const previousStatus = job.status;
+  if (state === 'active' && loaded > 0) {
+    const elapsedSeconds = (performance.now() - job.startedAt) / 1000;
+    if (elapsedSeconds >= SPEED_SAMPLE_MIN_SECONDS) {
+      job.speedBytesPerSecond = loaded / elapsedSeconds;
+    }
+  }
   job.loaded = loaded;
   job.total = total;
   job.status = state;
@@ -1089,18 +1106,37 @@ function updateDownloadJob(job, loaded, total, state = 'active', detail = '') {
       job.value.textContent = state === 'complete' ? translate('finishedLabel') : formatProgressBytes(loaded);
       job.detail.textContent = state === 'complete'
         ? translate('savedDetail', { size: formatProgressBytes(loaded) })
-        : translate('loadedDetail', { size: formatProgressBytes(loaded) });
+        : `${translate('loadedDetail', { size: formatProgressBytes(loaded) })}${formatTransferInfo(job)}`;
     } else {
       job.progress.value = percent;
       job.value.textContent = `${percent}%`;
       job.detail.textContent = translate('progressDetail', {
         loaded: formatProgressBytes(loaded),
         total: formatProgressBytes(total),
-        suffix: state === 'complete' ? translate('savedSuffix') : '',
+        suffix: state === 'complete' ? translate('savedSuffix') : formatTransferInfo(job),
       });
     }
   }
   if (previousStatus !== state) updateCancelAllButton();
+}
+
+function formatTransferInfo(job) {
+  if (job.status !== 'active' || !job.speedBytesPerSecond) return '';
+  const details = [translate('downloadSpeed', { speed: formatProgressBytes(job.speedBytesPerSecond) })];
+  if (job.total && job.loaded < job.total) {
+    details.push(translate('remainingTime', {
+      time: formatRemainingTime((job.total - job.loaded) / job.speedBytesPerSecond),
+    }));
+  } else if (!job.total) {
+    details.push(translate('remainingTimeUnknown'));
+  }
+  return ` · ${details.join(' · ')}`;
+}
+
+function formatRemainingTime(seconds) {
+  const totalSeconds = Math.max(0, Math.ceil(seconds));
+  if (totalSeconds < 60) return `${totalSeconds} ${translate('secondUnit')}`;
+  return formatDuration(Math.ceil(totalSeconds / 60) * 60);
 }
 
 function updateCancelAllButton() {
