@@ -43,7 +43,7 @@ Example: `!ZDFinfo #space #universe >30 -English`. Exclusion terms can be combin
 
 ## Downloads and destination
 
-Choose the download quality, destination folder, and concurrency for the selected downloads. You can run 1, 2, or up to 3 downloads at a time (default: 2). After selecting a folder, the app displays its name. For privacy reasons, browsers do not reveal the full local path to websites. Each managed download has its own progress indicator and can be cancelled individually; **Cancel all** also stops the queue.
+Choose the download quality, destination folder, and concurrency for the selected downloads. You can run 1 to 10 downloads at a time (default: 2). After selecting a folder, the app displays its name. For privacy reasons, browsers do not reveal the full local path to websites. Each managed download has its own progress indicator and can be cancelled individually; **Cancel all** also stops the queue.
 
 The interface can be switched between German and English, and between light and dark themes using the controls in the header.
 

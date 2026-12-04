@@ -108,6 +108,13 @@ const messages = {
     oneDownload: '1 Download',
     twoDownloads: '2 Downloads',
     threeDownloads: '3 Downloads',
+    fourDownloads: '4 Downloads',
+    fiveDownloads: '5 Downloads',
+    sixDownloads: '6 Downloads',
+    sevenDownloads: '7 Downloads',
+    eightDownloads: '8 Downloads',
+    nineDownloads: '9 Downloads',
+    tenDownloads: '10 Downloads',
     resultsSection: 'Suchergebnisse',
     resultsHeading: 'Suchergebnisse',
     resultInitial: 'Gib einen Suchbegriff ein, um die Filmliste zu durchsuchen.',
@@ -240,6 +247,13 @@ const messages = {
     oneDownload: '1 download',
     twoDownloads: '2 downloads',
     threeDownloads: '3 downloads',
+    fourDownloads: '4 downloads',
+    fiveDownloads: '5 downloads',
+    sixDownloads: '6 downloads',
+    sevenDownloads: '7 downloads',
+    eightDownloads: '8 downloads',
+    nineDownloads: '9 downloads',
+    tenDownloads: '10 downloads',
     resultsSection: 'Search results',
     resultsHeading: 'Search results',
     resultInitial: 'Enter a search term to search the catalogue.',
@@ -448,7 +462,9 @@ function restorePreferences() {
       elements.pageSize.value = String(preferences.pageSize);
     }
     if (['normal', 'hd', 'low'].includes(preferences.quality)) elements.quality.value = preferences.quality;
-    if (['1', '2', '3'].includes(String(preferences.concurrency))) elements.concurrency.value = String(preferences.concurrency);
+    if (['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'].includes(String(preferences.concurrency))) {
+      elements.concurrency.value = String(preferences.concurrency);
+    }
     if (typeof preferences.everywhere === 'boolean') elements.everywhere.checked = preferences.everywhere;
     if (typeof preferences.future === 'boolean') elements.future.checked = preferences.future;
     if (typeof preferences.progressCollapsed === 'boolean') setProgressCollapsed(preferences.progressCollapsed);

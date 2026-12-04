@@ -135,7 +135,7 @@ test('runs no more workers than the selected concurrency limit', async () => {
   let maximumActive = 0;
   const completed = [];
 
-  await runWithConcurrency(Array.from({ length: 8 }, (_, index) => index), 3, async (value) => {
+  await runWithConcurrency(Array.from({ length: 12 }, (_, index) => index), 10, async (value) => {
     active += 1;
     maximumActive = Math.max(maximumActive, active);
     await new Promise((resolve) => setTimeout(resolve, 5));
@@ -143,8 +143,8 @@ test('runs no more workers than the selected concurrency limit', async () => {
     active -= 1;
   });
 
-  assert.equal(maximumActive, 3);
-  assert.deepEqual(completed.sort((left, right) => left - right), [0, 1, 2, 3, 4, 5, 6, 7]);
+  assert.equal(maximumActive, 10);
+  assert.deepEqual(completed.sort((left, right) => left - right), Array.from({ length: 12 }, (_, index) => index));
 });
 
 test('reserves distinct filenames for simultaneous downloads', async () => {
